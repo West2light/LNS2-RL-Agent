@@ -9,11 +9,11 @@ import numpy as np
 
 # Cấu hình màu sắc cho các loại ô
 COLORS_PYGAME = {
-    '@': (50, 50, 50),       # Obstacle - màu xám đậm
-    'T': (34, 139, 34),      # Tree - màu xanh lá
-    '.': (240, 240, 240),    # Walkable - màu trắng xám
-    'S': (100, 100, 200),    # Swamp - màu xanh tím
-    'W': (70, 130, 180),     # Water - màu xanh nước biển
+    '@': (50, 50, 50),           # Obstacle - màu xám đậm
+    'T': (34, 139, 34),          # Tree - màu xanh lá
+    '.': (240, 240, 240),        # Walkable - màu trắng xám nhạt
+    'S': (100, 100, 200),        # Swamp - màu xanh tím
+    'W': (70, 130, 180),         # Water - màu xanh nước biển
 }
 
 COLORS_MATPLOTLIB = {
@@ -187,11 +187,12 @@ def draw_map(grid, cell_size=None, max_window_size=(1600, 900)):
                 cell_type = grid[y][x]
                 color = COLORS_PYGAME.get(cell_type, (255, 255, 255))
                 
+                # Vẽ ô với padding 1px để tạo grid line mỏng
                 rect = pygame.Rect(
-                    x * cell_size,
-                    y * cell_size,
-                    cell_size,
-                    cell_size
+                    x * cell_size + 1,
+                    y * cell_size + 1,
+                    cell_size - 1,
+                    cell_size - 1
                 )
                 pygame.draw.rect(screen, color, rect)
         pygame.display.flip()

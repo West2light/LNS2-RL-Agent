@@ -12,9 +12,16 @@ python3 tools/demo_lns2_full.py --agents 30
 # Map khác
 python3 tools/demo_lns2_full.py --map den520d_map4.map
 
+# 🎬 GHI VIDEO (MỚI)
+python3 tools/demo_lns2_full.py --agents 20 --record
+
 # Full options
 python3 tools/demo_lns2_full.py --map <file> --agents <n> --min_dist <d> \
   --time_limit <t> --animation_speed <s> --color <c>
+  
+# Full options với video
+python3 tools/demo_lns2_full.py --map <file> --agents <n> \
+  --record --output <video.mp4> --video_fps <fps>
 ```
 
 ## 📋 Tham Số
@@ -32,6 +39,11 @@ python3 tools/demo_lns2_full.py --map <file> --agents <n> --min_dist <d> \
 | `--cell_size` | px | Kích thước ô |
 | `--animation_speed` | số | Frames/timestep |
 | `--no_lns2` | flag | Không chạy LNS2 |
+| **VIDEO** | | |
+| `--record` | flag | Ghi video thay vì hiển thị |
+| `--output` | file | Tên file video (.mp4, .gif) |
+| `--video_fps` | số | FPS của video (5-30) |
+| `--video_backend` | backend | opencv/imageio/pillow/auto |
 
 ## 🎯 Use Cases Phổ Biến
 

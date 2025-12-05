@@ -93,47 +93,134 @@ def grid_to_obstacle_map(grid):
 
 def run_lns2_on_map(grid, agents_data, seed=1234, time_limit=30.0, local_agents=8):
     """
-    Chạy LNS2 trên map với agents đã cho.
+    Chạy thuật toán LNS2 để tìm đường đi cho các agents.
     
     Returns:
         tuple: (paths, success, num_collisions, makespan, runtime)
     """
     if not LNS2_AVAILABLE:
-        raise RuntimeError("LNS2 module không khả dụng")
+        print("❌ Lỗi: LNS2 module không khả dụng!")
+        return [], False, -1, 0, 0.0
     
     height = len(grid)
     width = len(grid[0]) if height > 0 else 0
     
+    # Chuyển đổi grid sang obstacle map
     obs_map = grid_to_obstacle_map(grid)
     
-    # Chuẩn bị start và goal positions cho LNS2 (format: (row, col) = (y, x))
-    start_poss = []
-    goal_poss = []
-    for agent in sorted(agents_data, key=lambda a: a['id']):
-        # Chuyển từ [x, y] sang (row, col) = (y, x)
-        start_poss.append((agent['start'][1], agent['start'][0]))
-        goal_poss.append((agent['goal'][1], agent['goal'][0]))
+    # Chuẩn bị start và goal positions (y, x)
+    start_poss = [(agent['start'][1], agent['start'][0]) for agent in agents_data]
+    goal_poss = [(agent['goal'][1], agent['goal'][0]) for agent in agents_data]
     
-    num_agents = len(agents_data)
+    print(f"\n  📊 Thông tin LNS2:")
+    print(f"    - Số agents: {len(agents_data)}")
+    print(f"    - Map size: {width}x{height}")
+    print(f"    - Time limit: {time_limit}s")
+    print(f"    - Local agents: {local_agents}")
+    print(f"    - Seed: {seed}")
     
-    # Tạo LNS2 instance
-    lns2_model = my_lns2.MyLns2(
-        seed, obs_map, start_poss, goal_poss,
-        num_agents, height, width
-    )
-    
-    # Khởi tạo path planning
-    lns2_model.init_pp()
-    
-    if lns2_model.num_of_colliding_pairs == 0:
-        paths = lns2_model.vector_path
-        return paths, True, 0, lns2_model.makespan, lns2_model.runtime
-    
-    # Chạy LNS2 để giải quyết collisions
-    success, num_collisions, iter_times, makespan, runtime, paths = \
-        lns2_model.rest_lns(local_agents, time_limit)
-    
-    return paths, success, num_collisions, makespan, runtime
+    try:
+        # Khởi tạo LNS2 (phải dùng positional arguments, không dùng kwargs)
+        lns2 = my_lns2.MyLns2(
+            seed,              # arg0: int
+            obs_map,           # arg1: list[list[int]]
+            start_poss,        # arg2: list[tuple[int, int]]
+            goal_poss,         # arg3: list[tuple[int, int]]
+            len(agents_data),  # arg4: int (num_agents)
+            height,            # arg5: int (height)
+            width              # arg6: int (width)
+        )
+        
+        # ✅ QUAN TRỌNG: Khởi tạo preprocessing
+        print(f"  ⏳ Đang khởi tạo preprocessing...")
+        import time
+        init_start = time.time()
+        lns2.init_pp()
+        init_time = time.time() - init_start
+        
+        # Kiểm tra collisions sau init_pp
+        collisions_after_init = lns2.num_of_colliding_pairs
+        print(f"  ✓ Preprocessing hoàn thành ({init_time:.3f}s)")
+        print(f"    - Collisions sau init_pp: {collisions_after_init}")
+        
+        # ✅ Chạy thuật toán LNS2 (chỉ nếu có collision)
+        if collisions_after_init == 0:
+            print(f"  ℹ️  Không có collision sau preprocessing, bỏ qua rest_lns()")
+            print(f"    → Thuật toán đã hoàn thành ở bước preprocessing!")
+            success = True
+            actual_runtime = init_time
+        else:
+            print(f"  ⏳ Đang chạy LNS2 optimization (max {time_limit}s)...")
+            start_time = time.time()
+            # rest_lns nhận positional args: (num_local_ag, cutoffTime) -> returns bool
+            # rest_lns tự động gọi extract_path() bên trong (line 571 trong mylns2.cpp)
+            success = lns2.rest_lns(local_agents, time_limit)
+            actual_runtime = time.time() - start_time
+
+        # Đọc các trường từ đối tượng C++ (không cần gọi extract_path() vì rest_lns đã gọi)
+        paths = lns2.vector_path
+        num_collisions = lns2.num_of_colliding_pairs
+        makespan = lns2.makespan
+        runtime = lns2.runtime
+        iter_times = lns2.iter_times
+        
+        # ✅ Kiểm tra kết quả
+        if not paths:
+            print(f"  ❌ LNS2 không trả về paths!")
+            return [], False, -1, 0, 0.0
+        
+        if all(len(path) == 0 for path in paths):
+            print(f"  ❌ Tất cả paths đều rỗng!")
+            return paths, False, -1, 0, 0.0
+        
+        # Debug output
+        print(f"\n  ✅ LNS2 hoàn thành:")
+        print(f"    - Success: {success}")
+        print(f"    - Collisions: {num_collisions}")
+        print(f"    - Makespan: {makespan}")
+        print(f"    - Iterations: {iter_times}")
+        if collisions_after_init == 0:
+            print(f"    - Preprocessing time: {init_time:.3f}s")
+            print(f"    - Optimization time: 0.000s (không cần chạy)")
+            print(f"    - Total runtime: {init_time:.3f}s")
+        else:
+            print(f"    - Preprocessing time: {init_time:.3f}s")
+            print(f"    - Optimization time (C++): {runtime:.3f}s")
+            print(f"    - Optimization time (Python): {actual_runtime:.3f}s")
+            print(f"    - Total runtime: {init_time + actual_runtime:.3f}s")
+        print(f"    - Số paths: {len(paths)}")
+        print(f"    - Path lengths: min={min(len(p) for p in paths)}, max={max(len(p) for p in paths)}, avg={sum(len(p) for p in paths)/len(paths):.1f}")
+        
+        # ✅ Cảnh báo nếu kết quả bất thường
+        if makespan == 0:
+            print(f"  ⚠️ WARNING: makespan=0 là bất thường!")
+        
+        # Giải thích về runtime
+        if collisions_after_init == 0:
+            print(f"  ℹ️  Giải thích: Preprocessing đã tìm được solution không có collision,")
+            print(f"     nên phần optimization (rest_lns) không cần chạy.")
+        elif runtime < 0.001 and num_collisions > 0:
+            print(f"  ⚠️ WARNING: Optimization runtime quá nhỏ ({runtime:.6f}s) nhưng vẫn có {num_collisions} collisions!")
+        
+        # Sử dụng total runtime (preprocessing + optimization)
+        if collisions_after_init == 0:
+            # Chỉ có preprocessing
+            final_runtime = init_time
+        else:
+            # Preprocessing + optimization
+            # Sử dụng runtime từ C++ nếu có, nếu không dùng Python measured
+            if runtime > 0.001:
+                final_runtime = init_time + runtime
+            else:
+                final_runtime = init_time + actual_runtime
+        
+        return paths, success, num_collisions, makespan, final_runtime
+        
+    except Exception as e:
+        print(f"  ❌ Lỗi khi chạy LNS2: {e}")
+        import traceback
+        traceback.print_exc()
+        return [], False, -1, 0, 0.0
 
 
 def generate_agent_colors(num_agents, color_choice='auto'):
@@ -237,13 +324,15 @@ def draw_map_with_agents(grid, agents_data, paths=None, agent_colors=None,
     font = pygame.font.Font(None, 24)
     small_font = pygame.font.Font(None, 18)
     
-    # Vẽ background map
+    # Vẽ background map - walkable = WHITE, obstacles = GREEN (pixel art style)
     background = pygame.Surface((window_width, window_height))
+    background.fill((255, 255, 255))  # Nền trắng (pixel art style)
     for y in range(height):
         for x in range(len(grid[y])):
             cell_type = grid[y][x]
             color = COLORS_PYGAME.get(cell_type, (255, 255, 255))
-            rect = pygame.Rect(x * cell_size, y * cell_size, cell_size, cell_size)
+            # Vẽ ô với padding 1px để tạo grid line mỏng
+            rect = pygame.Rect(x * cell_size + 1, y * cell_size + 1, cell_size - 1, cell_size - 1)
             pygame.draw.rect(background, color, rect)
     
     # Khởi tạo agent positions
@@ -270,12 +359,11 @@ def draw_map_with_agents(grid, agents_data, paths=None, agent_colors=None,
         for i, agent in enumerate(agents_data):
             if i < len(agent_colors):
                 color = agent_colors[i]
-                goal_color = tuple(min(255, c + 50) for c in color)
+                goal_color = color
                 gx, gy = agent['goal']
                 center = (gx * cell_size + cell_size // 2, gy * cell_size + cell_size // 2)
-                # Goal circle TO HẠT ĐẬU, viền dày
-                goal_radius = max(int(cell_size * 0.8), 6)
-                goal_border = max(3, cell_size // 5)
+                goal_radius = max(int(cell_size * 0.8), 7)
+                goal_border = max(3, cell_size // 6)
                 pygame.draw.circle(screen, goal_color, center, goal_radius, goal_border)
         
         # Cập nhật và vẽ agents
@@ -294,18 +382,21 @@ def draw_map_with_agents(grid, agents_data, paths=None, agent_colors=None,
                 color = (255, 0, 0)
             
             center = (x * cell_size + cell_size // 2, y * cell_size + cell_size // 2)
-            # TĂNG SIZE CỰC LỚN - gần bằng cả ô để dễ nhìn
+            # Pixel art style - size lớn hơn với viền đen mảnh
             radius = max(int(cell_size * 0.9), 8)
-            border = max(3, cell_size // 4)
+            border = max(2, cell_size // 8)
             
             pygame.draw.circle(screen, color, center, radius)
-            # Viền đen DÀY để nổi bật
             pygame.draw.circle(screen, (0, 0, 0), center, radius, border)
             
-            if cell_size >= 10:
-                text = small_font.render(str(i), True, (255, 255, 255))
-                text_rect = text.get_rect(center=center)
-                screen.blit(text, text_rect)
+            # Luôn hiển thị ID (không có điều kiện cell_size)
+            font_size = max(12, int(cell_size * 0.5))
+            id_font = pygame.font.Font(None, font_size)
+            text_shadow = id_font.render(str(i), True, (0, 0, 0))
+            text = id_font.render(str(i), True, (255, 255, 255))
+            text_rect = text.get_rect(center=center)
+            screen.blit(text_shadow, (text_rect.x + 1, text_rect.y + 1))
+            screen.blit(text, text_rect)
         
         # Hiển thị thông tin
         info_text = [

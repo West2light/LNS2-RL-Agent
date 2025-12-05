@@ -175,8 +175,8 @@ for agent_id in range(n_agents):
 ┌─────────────────────────────────────────────────────┐
 │                    1. CHUẨN BỊ                      │
 ├─────────────────────────────────────────────────────┤
-│ - Có file .map trong thư mục Map/                  │
-│ - Build LNS2 module (hoặc dùng --no_lns2)          │
+│ - Có file .map trong thư mục Map/                   │
+│ - Build LNS2 module (hoặc dùng --no_lns2)           │
 │ - Install pygame, numpy, matplotlib                 │
 └──────────────────────┬──────────────────────────────┘
                        ↓
@@ -186,7 +186,7 @@ for agent_id in range(n_agents):
 │ read_map_file() → grid                              │
 │ get_walkable_cells(grid) → walkable_cells           │
 │ generate_agents_from_walkable() → agents            │
-│   ✓ Agents chỉ spawn trong walkable                │
+│   ✓ Agents chỉ spawn trong walkable                 │
 │   ✓ Đảm bảo start ≠ goal                            │
 │   ✓ Đảm bảo min_dist requirement                    │
 └──────────────────────┬──────────────────────────────┘
