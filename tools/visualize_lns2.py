@@ -132,8 +132,15 @@ def run_lns2(grid, agents_data, seed=1234, time_limit=30.0, local_agents=8):
         return paths, True, 0, lns2_model.makespan, lns2_model.runtime
     
     # Chạy LNS2 để giải quyết collisions
-    success, num_collisions, iter_times, makespan, runtime, paths = \
-        lns2_model.rest_lns(local_agents, time_limit)
+    # rest_lns() chỉ trả về bool, không phải tuple
+    # rest_lns() tự động gọi extract_path() bên trong (line 571 trong mylns2.cpp)
+    success = lns2_model.rest_lns(local_agents, time_limit)
+    
+    # Đọc các giá trị từ object attributes (không cần gọi extract_path() vì rest_lns đã gọi)
+    paths = lns2_model.vector_path
+    num_collisions = lns2_model.num_of_colliding_pairs
+    makespan = lns2_model.makespan
+    runtime = lns2_model.runtime
     
     return paths, success, num_collisions, makespan, runtime
 
@@ -245,13 +252,15 @@ def visualize_paths(grid, paths, agents_data, cell_size=None, max_window_size=(1
     font = pygame.font.Font(None, 24)
     small_font = pygame.font.Font(None, 18)
     
-    # Vẽ background map một lần
+    # Vẽ background map một lần - walkable = WHITE, obstacles = GREEN (pixel art style)
     background = pygame.Surface((window_width, window_height))
+    background.fill((255, 255, 255))  # Nền trắng (pixel art style)
     for y in range(height):
         for x in range(len(grid[y])):
             cell_type = grid[y][x]
             color = COLORS_PYGAME.get(cell_type, (255, 255, 255))
-            rect = pygame.Rect(x * cell_size, y * cell_size, cell_size, cell_size)
+            # Vẽ ô với padding 1px để tạo grid line mỏng
+            rect = pygame.Rect(x * cell_size + 1, y * cell_size + 1, cell_size - 1, cell_size - 1)
             pygame.draw.rect(background, color, rect)
     
     running = True
@@ -311,12 +320,12 @@ def visualize_paths(grid, paths, agents_data, cell_size=None, max_window_size=(1
                 
             if i < len(agent_colors):
                 color = agent_colors[i]
-                # Làm mờ màu goal
-                goal_color = tuple(min(255, c + 50) for c in color)
+                # Goal dùng màu agent với viền dày (pixel art style)
+                goal_color = color
                 center = (gx * cell_size + cell_size // 2, gy * cell_size + cell_size // 2)
-                # Goal circle TO HẠT ĐẬU, viền dày
-                goal_radius = max(int(cell_size * 0.8), 6)
-                goal_border = max(3, cell_size // 5)
+                # Goal circle HOLLOW với viền mảnh (pixel art style)
+                goal_radius = max(int(cell_size * 0.8), 7)
+                goal_border = max(3, cell_size // 6)  # Viền mảnh cho pixel art
                 pygame.draw.circle(screen, goal_color, center, goal_radius, goal_border)
         
         # Cập nhật và vẽ agents
@@ -343,20 +352,25 @@ def visualize_paths(grid, paths, agents_data, cell_size=None, max_window_size=(1
             
             color = agent_colors[i] if i < len(agent_colors) else (255, 0, 0)
             center = (x * cell_size + cell_size // 2, y * cell_size + cell_size // 2)
-            # TĂNG SIZE CỰC LỚN - gần bằng cả ô để dễ nhìn
+            # Pixel art style - size lớn hơn với viền đen mảnh
             radius = max(int(cell_size * 0.9), 8)
-            border = max(3, cell_size // 4)
+            border = max(2, cell_size // 8)  # Viền đen mảnh cho pixel art
             
             # Vẽ vòng tròn agent
             pygame.draw.circle(screen, color, center, radius)
-            # Viền đen DÀY để nổi bật
+            # Viền đen mảnh để nổi bật (pixel art style)
             pygame.draw.circle(screen, (0, 0, 0), center, radius, border)
             
-            # Vẽ số ID agent
-            if cell_size >= 10:
-                text = small_font.render(str(i), True, (255, 255, 255))
-                text_rect = text.get_rect(center=center)
-                screen.blit(text, text_rect)
+            # Vẽ số ID agent - luôn hiển thị (không có điều kiện cell_size)
+            font_size = max(12, int(cell_size * 0.5))
+            id_font = pygame.font.Font(None, font_size)
+            text_shadow = id_font.render(str(i), True, (0, 0, 0))
+            text = id_font.render(str(i), True, (255, 255, 255))
+            text_rect = text.get_rect(center=center)
+            # Vẽ shadow
+            screen.blit(text_shadow, (text_rect.x + 1, text_rect.y + 1))
+            # Vẽ text chính
+            screen.blit(text, text_rect)
         
         # Hiển thị thông tin
         info_text = [
@@ -471,6 +485,12 @@ def main():
         print("Phát hiện format từ multi_eval.py (đã có paths)")
         if task.get('map_file'):
             map_path = task['map_file']
+            # Nếu là đường dẫn tương đối, đảm bảo tìm trong thư mục Map/
+            if not os.path.isabs(map_path):
+                # Nếu không bắt đầu với Map/, thêm Map/ vào
+                if not map_path.startswith('Map/') and not map_path.startswith('Map\\'):
+                    map_path = os.path.join('Map', os.path.basename(map_path))
+                map_path = os.path.join(project_root, map_path)
         elif task.get('map_folder'):
             # Tìm map file từ folder name
             map_path = find_map_file_from_folder(task['map_folder'], project_root)
@@ -489,9 +509,6 @@ def main():
         if not map_path:
             print("Lỗi: Không thể xác định map file. Vui lòng chỉ định --map_file")
             return
-        
-        if not os.path.isabs(map_path):
-            map_path = os.path.join(project_root, map_path) if not os.path.isabs(map_path) else map_path
         
         print(f"Map file: {map_path}")
         print(f"Kích thước: {task['width']} x {task['height']}")
@@ -535,7 +552,11 @@ def main():
         # Format từ generate_tasks.py - cần chạy LNS2
         print("Phát hiện format từ generate_tasks.py (cần chạy LNS2)")
         map_path = task['map_file']
+        # Nếu là đường dẫn tương đối, đảm bảo tìm trong thư mục Map/
         if not os.path.isabs(map_path):
+            # Nếu không bắt đầu với Map/, thêm Map/ vào
+            if not map_path.startswith('Map/') and not map_path.startswith('Map\\'):
+                map_path = os.path.join('Map', os.path.basename(map_path))
             map_path = os.path.join(project_root, map_path)
         
         print(f"Map file: {map_path}")

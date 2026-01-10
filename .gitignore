@@ -9,7 +9,7 @@
 __pycache__/
 *.py[cod]
 *$py.class
-
+result_records/
 # C extensions (compiled from pybind11)
 *.so
 *.pyd
@@ -247,3 +247,5 @@ ray_results/
 !*.hpp
 !.gitignore
 !.gitattributes
+# Keep result_record
+!result_record/ 

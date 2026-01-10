@@ -491,13 +491,17 @@ bool MyLns2::rest_lns(int num_local_ag, double cutoffTime)
 {
     start_time = Time::now();
     time_limit=cutoffTime;
-    for (int i = 0; i < (int)neighbor.agents.size(); i++)
+    // Chỉ khôi phục old_paths nếu nó đã được khởi tạo và có kích thước đúng
+    if (!neighbor.old_paths.empty() && neighbor.old_paths.size() == neighbor.agents.size())
+    {
+        for (int i = 0; i < (int)neighbor.agents.size(); i++)
         {
             int a = neighbor.agents[i];
             path_table.deletePath(a);
             agents[a].path = neighbor.old_paths[i];
             path_table.insertPath(agents[a].id, agents[a].path);
         }
+    }
 
     neighbor_size=num_local_ag;
     runtime = ((fsec)(Time::now() - start_time)).count();

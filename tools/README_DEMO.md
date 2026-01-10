@@ -25,7 +25,24 @@ python tools/demo_lns2_full.py --map den312d_map3.map --agents 50 --min_dist 15
 python tools/demo_lns2_full.py --map den312d_map3.map --agents 30 --no_lns2
 ```
 
-### Ví dụ 4: Tùy chỉnh đầy đủ
+### Ví dụ 4: 🎬 GHI VIDEO (Record Animation)
+```bash
+# Auto naming - tự động đặt tên theo map và timestamp (khuyến nghị)
+python tools/demo_lns2_full.py --map den312d_map3.map --agents 30 --record
+# → Output: result_record/den312d_map3_agents30_20251205_143052.mp4
+
+# Custom naming - đặt tên thủ công (tự động thêm timestamp nếu trùng)
+python tools/demo_lns2_full.py --map den520d_map4.map --agents 20 --record --output my_video.mp4
+# → Output: result_record/my_video.mp4 (hoặc my_video_20251205_143125.mp4 nếu đã tồn tại)
+
+# GIF thay vì MP4
+python tools/demo_lns2_full.py --map den312d_map3.map --agents 20 --record --output demo.gif --video_fps 10
+
+# Tùy chỉnh FPS: 5-15 (animation rõ), 30 (smooth)
+python tools/demo_lns2_full.py --map den312d_map3.map --agents 40 --record --video_fps 30
+```
+
+### Ví dụ 5: Tùy chỉnh đầy đủ
 ```bash
 python tools/demo_lns2_full.py \
   --map den312d_map3.map \
@@ -82,6 +99,21 @@ python tools/demo_lns2_full.py \
 - `--animation_speed <số>`: Tốc độ animation
   - Mặc định: 10 frames per timestep
   - Số càng lớn animation càng chậm
+
+### 🎬 Tham số Video Recording
+- `--record`: Ghi video thay vì hiển thị real-time
+- `--output <file>`: Tên file output
+  - `auto` (mặc định): Tự động đặt tên theo map + timestamp → `<map>_agents<n>_<timestamp>.mp4`
+  - Custom: Đặt tên thủ công, tự động thêm timestamp nếu file đã tồn tại
+  - Hỗ trợ: `.mp4`, `.avi`, `.gif`
+- `--video_fps <số>`: FPS (mặc định: 10, khuyến nghị: 5-15 rõ ràng, 30 smooth)
+- `--video_backend`: Backend ghi video (auto/opencv/imageio/pillow)
+
+**💡 Lưu ý:**
+- Video lưu trong `result_record/`
+- Không bao giờ ghi đè file cũ (tự động thêm timestamp)
+- Agents đứng yên ở đích (không biến mất)
+- Cài backend: `pip install opencv-python` (MP4) hoặc `pip install Pillow` (GIF)
 
 ## 📊 Quy Trình Hoạt Động
 
@@ -192,6 +224,140 @@ python tools/demo_lns2_full.py --animation_speed 3
 python tools/map_loader.py
 ```
 
+### 5. Ghi video auto naming (không lo ghi đè)?
+```bash
+# Cài backend trước (chọn 1 trong 2)
+pip install opencv-python  # MP4 (nhẹ, nhanh)
+pip install Pillow         # GIF (lớn, dễ share)
+
+# Chạy với nhiều map khác nhau - mỗi lần tạo file unique
+python tools/demo_lns2_full.py --map den312d_map3.map --agents 30 --record
+python tools/demo_lns2_full.py --map den520d_map4.map --agents 20 --record
+python tools/demo_lns2_full.py --map lak303d_map2.map --agents 40 --record
+# → 3 file khác nhau trong result_record/
+
+# Tùy chỉnh FPS: 5-15 (rõ), 30 (smooth)
+python tools/demo_lns2_full.py --map test.map --agents 20 --record --video_fps 30
+```
+
+## ⏱️ Cách Test Runtime
+
+### Tại sao Runtime = 0?
+
+Runtime có thể hiển thị `0.000s` khi:
+- Sau `init_pp()`, không có collision (`num_of_colliding_pairs == 0`)
+- Thuật toán không cần chạy vòng lặp giải quyết collision
+- Đây là **hành vi bình thường** - không phải lỗi!
+
+### Cách Test Runtime Thực Tế
+
+#### 1. Sử dụng Script Test Runtime (Khuyến nghị)
+
+Script `test_runtime.py` tự động test với nhiều scenarios:
+
+```bash
+# Test tất cả scenarios (easy, medium, hard)
+python tools/test_runtime.py --map den312d_map3.map --scenario all
+
+# Test chỉ scenario hard (nhiều agents, dễ có collision)
+python tools/test_runtime.py --map den312d_map3.map --scenario hard
+
+# Test scenario medium
+python tools/test_runtime.py --map den312d_map3.map --scenario medium
+```
+
+**Output mẫu:**
+```
+Scenario      Agents   Success  Collisions   Makespan   Runtime (s)
+----------------------------------------------------------------------
+easy          10       True     0            45         0.023
+medium        30       True     0            156        1.234
+hard          50       True     0            289        5.678
+
+📊 Runtime trung bình: 2.312s
+🏆 Scenario chậm nhất: hard (5.678s)
+```
+
+#### 2. Tăng Số Agents
+
+Nhiều agents hơn → nhiều collision hơn → runtime lớn hơn:
+
+```bash
+# Test với 50 agents
+python tools/demo_lns2_full.py --map den312d_map3.map --agents 50 --time_limit 60
+
+# Test với 100 agents (cần map đủ lớn)
+python tools/demo_lns2_full.py --map lak303d_map2.map --agents 100 --time_limit 120
+```
+
+#### 3. Giảm min_dist
+
+Agents gần nhau hơn → dễ collision hơn:
+
+```bash
+# min_dist nhỏ → agents gần nhau → nhiều collision
+python tools/map_loader_interactive.py --map den312d_map3.map --agents 30 --min_dist 3
+```
+
+#### 4. Sử dụng Map Lớn Hơn
+
+Map lớn với nhiều agents:
+
+```bash
+# Map lớn với nhiều agents
+python tools/demo_lns2_full.py --map lak303d_map2.map --agents 50 --time_limit 60
+python tools/demo_lns2_full.py --map den520d_map4.map --agents 60 --time_limit 90
+```
+
+#### 5. Giảm local_agents
+
+Giảm `local_agents` có thể làm thuật toán chạy lâu hơn (nhưng có thể kém hiệu quả):
+
+```bash
+# local_agents nhỏ → mỗi iteration giải quyết ít agents → cần nhiều iterations
+python tools/demo_lns2_full.py --map den312d_map3.map --agents 40 --local_agents 4 --time_limit 60
+```
+
+### Hiểu Output Runtime
+
+Khi chạy LNS2, bạn sẽ thấy:
+
+```
+✅ LNS2 hoàn thành:
+  - Success: True
+  - Collisions: 0
+  - Makespan: 120
+  - Iterations: 15
+  - Runtime (C++ reported): 2.145s
+  - Runtime (Python measured): 2.148s
+  - Số paths: 20
+  - Path lengths: min=16, max=121, avg=64.5
+```
+
+**Giải thích:**
+- **Runtime (C++ reported)**: Thời gian đo bên trong C++ (chính xác hơn)
+- **Runtime (Python measured)**: Thời gian đo từ Python (bao gồm overhead)
+- **Iterations**: Số lần lặp của thuật toán LNS2
+- Nếu runtime = 0 và collisions = 0: Thuật toán không cần chạy (đã không có collision từ đầu)
+
+### Benchmark Runtime
+
+So sánh runtime với nhiều configurations:
+
+```bash
+# Test với số agents khác nhau
+for n in 10 20 30 40 50; do
+  echo "Testing with $n agents..."
+  python tools/demo_lns2_full.py --map den312d_map3.map --agents $n --time_limit 60
+done
+
+# Test với time_limit khác nhau
+for t in 10 20 30 60 120; do
+  echo "Testing with time_limit=$t..."
+  python tools/demo_lns2_full.py --map den312d_map3.map --agents 30 --time_limit $t
+done
+```
+
 ## 🛠️ Các Tools Liên Quan
 
 1. **`map_loader.py`**: Đọc và hiển thị map
@@ -212,6 +378,11 @@ python tools/map_loader.py
 4. **`visualize_lns2.py`**: Visualize từ task JSON
    ```bash
    python tools/visualize_lns2.py --task tasks/instance_0.json
+   ```
+
+5. **`test_runtime.py`**: Test runtime với nhiều scenarios
+   ```bash
+   python tools/test_runtime.py --map den312d_map3.map --scenario all
    ```
 
 ## ❓ FAQ
