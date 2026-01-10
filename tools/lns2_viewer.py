@@ -16,6 +16,14 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from tools.map_loader import read_map_file, get_walkable_cells
 
+# Try to import VideoRecorder
+try:
+    from tools.video_record import VideoRecorder
+    VIDEO_AVAILABLE = True
+except ImportError:
+    VIDEO_AVAILABLE = False
+    print("Warning: VideoRecorder not available. Install: pip install opencv-python")
+
 # Try to import LNS2
 try:
     from lns2.build import my_lns2
@@ -296,6 +304,12 @@ class InfoPanel:
         self.btn_stop = Button(bx + 120, 550, 110, 32, "Stop", Config.ERROR_COLOR)
         self.btn_stop.enabled = False
         
+        # Recording controls
+        self.btn_record = Button(bx, 640, 230, 32, "Record Video", (180, 50, 50))
+        self.btn_record.enabled = False
+        self.is_recording = False
+        self.record_status = ""
+        
         self.map_info = None
         self.map_name = ""
         self.zoom_level = 1.0
@@ -318,6 +332,7 @@ class InfoPanel:
         if self.btn_run_lns2.handle_event(event): return 'run_lns2'
         if self.btn_play.handle_event(event): return 'play'
         if self.btn_stop.handle_event(event): return 'stop'
+        if self.btn_record.handle_event(event): return 'record'
         return None
     
     def draw(self, surface):
@@ -402,15 +417,33 @@ class InfoPanel:
         
         if self.animation_makespan > 0:
             progress = self.font_small.render(f"Step: {self.animation_timestep}/{self.animation_makespan}", True, Config.TEXT_SECONDARY)
-            surface.blit(progress, (x, 560))
+            surface.blit(progress, (x, 590))
+        
+        # Recording section
+        y = 605
+        pygame.draw.line(surface, Config.PANEL_BORDER, (x, y), (x + 230, y), 1)
+        y += 10
+        
+        record_title = self.font_title.render("Recording", True, Config.TEXT_COLOR)
+        surface.blit(record_title, (x, y))
+        
+        self.btn_record.draw(surface)
+        
+        if self.record_status:
+            status = self.font_small.render(self.record_status, True, Config.TEXT_SECONDARY)
+            surface.blit(status, (x, 678))
+        
+        if self.is_recording:
+            rec_indicator = self.font_normal.render("REC", True, Config.ERROR_COLOR)
+            surface.blit(rec_indicator, (x + 180, 647))
         
         # Agents info
         if self.num_agents > 0:
             agents_info = self.font_normal.render(f"Agents: {self.num_agents}", True, Config.SUCCESS_COLOR)
-            surface.blit(agents_info, (x, 590))
+            surface.blit(agents_info, (x, 700))
         
         # Controls help
-        y = 650
+        y = 730
         pygame.draw.line(surface, Config.PANEL_BORDER, (x, y), (x + 230, y), 1)
         y += 10
         
@@ -647,6 +680,17 @@ class LNS2Viewer:
         self.makespan = 0
         self.animation_speed = 8
         self.frame_count = 0
+        
+        # LNS2 parameters (can be set from command line)
+        self.lns2_seed = 1234
+        self.lns2_time_limit = 30.0
+        self.lns2_local_agents = 8
+        
+        # Recording state
+        self.is_recording = False
+        self.video_recorder = None
+        self.video_output = "lns2_recording.mp4"
+        self.video_fps = 15
     
     def handle_events(self):
         for event in pygame.event.get():
@@ -681,6 +725,8 @@ class LNS2Viewer:
                 self.animating = False
                 self.info_panel.btn_play.enabled = True
                 self.info_panel.btn_stop.enabled = False
+            elif action == 'record':
+                self.start_recording()
             
             self.map_renderer.handle_event(event)
         
@@ -690,7 +736,15 @@ class LNS2Viewer:
         num_agents = self.info_panel.input_agents.get_value(10)
         min_dist = self.info_panel.input_distance.get_value(5)
         
+        print(f"Generating {num_agents} agents with min_dist={min_dist}...")
+        
         agents = generate_random_agents(self.walkable_cells, num_agents, min_dist)
+        
+        print(f"Generated {len(agents)} agents successfully")
+        for i, agent in enumerate(agents[:5]):  # Show first 5
+            print(f"  Agent {agent['id']}: start={agent['start']} -> goal={agent['goal']}")
+        if len(agents) > 5:
+            print(f"  ... and {len(agents) - 5} more agents")
         
         self.map_renderer.set_agents(agents)
         self.info_panel.num_agents = len(agents)
@@ -706,24 +760,48 @@ class LNS2Viewer:
     
     def run_lns2(self):
         if not self.map_renderer.agents:
+            print("Error: No agents to run LNS2")
             return
+        
+        num_agents = len(self.map_renderer.agents)
+        print(f"Running LNS2 with {num_agents} agents...")
+        print(f"  Seed: {self.lns2_seed}")
+        print(f"  Time limit: {self.lns2_time_limit}s")
+        print(f"  Local agents: {self.lns2_local_agents}")
         
         self.info_panel.lns2_status = "Running..."
         pygame.display.flip()
         
+        import time
+        start_time = time.time()
+        
         paths, success, collisions, makespan, runtime = run_lns2(
-            self.grid, self.map_renderer.agents
+            self.grid, self.map_renderer.agents,
+            seed=self.lns2_seed,
+            time_limit=self.lns2_time_limit,
+            local_agents=self.lns2_local_agents
         )
+        
+        elapsed = time.time() - start_time
         
         if paths:
             self.map_renderer.set_paths(paths)
             self.makespan = max(len(p) for p in paths) if paths else 0
             self.timestep = 0
             
+            print(f"LNS2 Result:")
+            print(f"  Success: {success}")
+            print(f"  Collisions: {collisions}")
+            print(f"  Makespan: {makespan}")
+            print(f"  LNS2 runtime: {runtime:.3f}s")
+            print(f"  Total time: {elapsed:.3f}s")
+            
             self.info_panel.lns2_status = f"Done! makespan={makespan}"
             self.info_panel.animation_makespan = self.makespan
             self.info_panel.btn_play.enabled = True
+            self.info_panel.btn_record.enabled = VIDEO_AVAILABLE
         else:
+            print("LNS2 failed!")
             self.info_panel.lns2_status = "Failed"
     
     def update_animation(self):
@@ -736,6 +814,83 @@ class LNS2Viewer:
                 self.frame_count = 0
                 self.map_renderer.update_positions(self.timestep)
                 self.info_panel.animation_timestep = self.timestep
+    
+    def start_recording(self):
+        """Record animation to video file"""
+        if not VIDEO_AVAILABLE:
+            print("Error: VideoRecorder not available")
+            self.info_panel.record_status = "VideoRecorder not available"
+            return
+        
+        if self.makespan <= 0:
+            print("Error: No paths to record")
+            self.info_panel.record_status = "No paths to record"
+            return
+        
+        # Create output directory
+        from datetime import datetime
+        result_dir = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "result_record")
+        os.makedirs(result_dir, exist_ok=True)
+        
+        # Generate unique filename
+        map_name = os.path.splitext(os.path.basename(self.map_path))[0]
+        timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+        output_file = os.path.join(result_dir, f"{map_name}_{timestamp}.mp4")
+        
+        print("="*60)
+        print("RECORDING VIDEO")
+        print("="*60)
+        print(f"Output: {output_file}")
+        print(f"FPS: {self.video_fps}")
+        print(f"Frames: {self.makespan}")
+        print(f"Duration: ~{self.makespan / self.video_fps:.1f}s")
+        
+        self.info_panel.is_recording = True
+        self.info_panel.record_status = "Recording..."
+        self.info_panel.btn_record.enabled = False
+        pygame.display.flip()
+        
+        try:
+            recorder = VideoRecorder(output_file, fps=self.video_fps)
+            
+            # Reset to start
+            self.map_renderer.update_positions(0)
+            
+            for timestep in range(self.makespan):
+                # Update positions
+                self.map_renderer.update_positions(timestep)
+                self.info_panel.animation_timestep = timestep
+                
+                # Draw frame
+                self.screen.fill(Config.BG_COLOR)
+                self.map_renderer.draw(self.screen)
+                self.info_panel.draw(self.screen)
+                pygame.display.flip()
+                
+                # Add frame to video
+                recorder.add_frame(self.screen)
+                
+                # Progress
+                if (timestep + 1) % max(1, self.makespan // 10) == 0:
+                    progress = (timestep + 1) / self.makespan * 100
+                    print(f"  Progress: {timestep+1}/{self.makespan} ({progress:.0f}%)")
+                    self.info_panel.record_status = f"Recording {progress:.0f}%"
+            
+            recorder.save()
+            
+            print(f"Video saved: {output_file}")
+            self.info_panel.record_status = f"Saved: {os.path.basename(output_file)}"
+            
+        except Exception as e:
+            print(f"Recording error: {e}")
+            self.info_panel.record_status = f"Error: {e}"
+        
+        finally:
+            self.info_panel.is_recording = False
+            self.info_panel.btn_record.enabled = True
+            self.timestep = 0
+            self.map_renderer.update_positions(0)
+            self.info_panel.animation_timestep = 0
     
     def draw(self):
         self.screen.fill(Config.BG_COLOR)
@@ -756,17 +911,145 @@ class LNS2Viewer:
 # ENTRY POINT
 # ============================================================================
 
+def print_header(text):
+    """Print formatted header"""
+    print("=" * 60)
+    print(text)
+    print("=" * 60)
+
 def main():
-    parser = argparse.ArgumentParser(description='LNS2 Integrated Map Viewer')
-    parser.add_argument('--map', '-m', type=str, required=True, help='Path to .map file')
+    parser = argparse.ArgumentParser(
+        description='LNS2 Integrated Map Viewer - Visualization and Pathfinding',
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+        epilog="""
+Examples:
+  python3 tools/lns2_viewer.py --map Map/den312d_map3.map
+  python3 tools/lns2_viewer.py --map Map/den312d_map3.map --agents 20 --min_dist 10
+  python3 tools/lns2_viewer.py --map Map/den520d_map4.map --agents 50 --time_limit 60
+        """
+    )
+    
+    # Map arguments
+    parser.add_argument('--map', '-m', type=str, required=True,
+                       help='Path to .map file')
+    
+    # Agent arguments
+    parser.add_argument('--agents', '-n', type=int, default=10,
+                       help='Number of agents to generate (default: 10)')
+    parser.add_argument('--min_dist', type=int, default=5,
+                       help='Minimum distance between start and goal (default: 5)')
+    parser.add_argument('--seed', type=int, default=None,
+                       help='Random seed for agent generation')
+    
+    # LNS2 arguments
+    parser.add_argument('--lns2_seed', type=int, default=1234,
+                       help='Random seed for LNS2 algorithm (default: 1234)')
+    parser.add_argument('--time_limit', type=float, default=30.0,
+                       help='Time limit for LNS2 in seconds (default: 30.0)')
+    parser.add_argument('--local_agents', type=int, default=8,
+                       help='Number of local agents for replanning (default: 8)')
+    
+    # Visualization arguments
+    parser.add_argument('--animation_speed', type=int, default=8,
+                       help='Frames per timestep, higher = slower (default: 8)')
+    parser.add_argument('--auto_run', action='store_true',
+                       help='Auto generate agents and run LNS2 on start')
+    
+    # Video recording arguments
+    parser.add_argument('--record', action='store_true',
+                       help='Auto record video after LNS2 completes')
+    parser.add_argument('--output', type=str, default=None,
+                       help='Output video filename (default: auto-generated)')
+    parser.add_argument('--video_fps', type=int, default=15,
+                       help='Video frames per second (default: 15)')
+    
     args = parser.parse_args()
     
+    # Set random seed if provided
+    if args.seed is not None:
+        random.seed(args.seed)
+    
+    # Validate map file
     if not os.path.exists(args.map):
         print(f"Error: Map file not found: {args.map}")
         sys.exit(1)
     
+    # Print startup info
+    print_header("LNS2 INTEGRATED MAP VIEWER")
+    print(f"Map file: {args.map}")
+    print(f"Agents: {args.agents}")
+    print(f"Min distance: {args.min_dist}")
+    print(f"LNS2 seed: {args.lns2_seed}")
+    print(f"Time limit: {args.time_limit}s")
+    print(f"Local agents: {args.local_agents}")
+    print(f"Animation speed: {args.animation_speed}")
+    print(f"Video FPS: {args.video_fps}")
+    print(f"LNS2 available: {LNS2_AVAILABLE}")
+    print(f"Video available: {VIDEO_AVAILABLE}")
+    print()
+    
+    # Load map
+    print("Loading map...")
+    grid = read_map_file(args.map)
+    height = len(grid)
+    width = len(grid[0]) if height > 0 else 0
+    walkable = get_walkable_cells(grid)
+    
+    print(f"Map size: {width} x {height}")
+    print(f"Total cells: {width * height:,}")
+    print(f"Walkable cells: {len(walkable):,} ({len(walkable) / (width * height) * 100:.1f}%)")
+    print()
+    
+    # Create viewer with arguments
     viewer = LNS2Viewer(args.map)
+    viewer.animation_speed = args.animation_speed
+    
+    # Set default values in UI
+    viewer.info_panel.input_agents.text = str(args.agents)
+    viewer.info_panel.input_distance.text = str(args.min_dist)
+    
+    # Store LNS2 parameters
+    viewer.lns2_seed = args.lns2_seed
+    viewer.lns2_time_limit = args.time_limit
+    viewer.lns2_local_agents = args.local_agents
+    
+    # Store video parameters
+    viewer.video_fps = args.video_fps
+    if args.output:
+        viewer.video_output = args.output
+    
+    # Auto run if requested
+    if args.auto_run:
+        print_header("AUTO GENERATING AGENTS")
+        viewer.generate_agents()
+        print(f"Generated {len(viewer.map_renderer.agents)} agents")
+        
+        if LNS2_AVAILABLE and len(viewer.map_renderer.agents) > 0:
+            print_header("AUTO RUNNING LNS2")
+            viewer.run_lns2()
+            print(f"LNS2 completed: makespan={viewer.makespan}")
+            
+            # Auto record if requested
+            if args.record and viewer.makespan > 0:
+                viewer.start_recording()
+        print()
+    
+    print_header("STARTING VISUALIZATION")
+    print("Controls:")
+    print("  - Scroll: Zoom in/out")
+    print("  - Drag: Pan the map")
+    print("  - R: Reset view")
+    print("  - F: Fit to window")
+    print("  - Space: Play/Pause animation")
+    print("  - ESC: Exit")
+    print()
+    
     viewer.run()
+    
+    print()
+    print_header("SESSION ENDED")
+    print("Goodbye!")
 
 if __name__ == '__main__':
     main()
+
