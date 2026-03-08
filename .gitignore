@@ -247,5 +247,10 @@ ray_results/
 !*.hpp
 !.gitignore
 !.gitattributes
-# Keep result_record
-!result_record/ 
+result_record/
+tasks/
+__pycache__/
+*.pyc
+*.mp4
+*.avi
+*.gif

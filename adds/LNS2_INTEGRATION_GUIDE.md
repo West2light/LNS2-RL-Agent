@@ -45,8 +45,8 @@ python3 tools/lns2_viewer.py --map Map/den312d_map3.map
 
 ## Tinh Nang
 
-- Cua so co dinh 1600x900
-- Panel thong tin ben phai
+- Cua so co dinh 1366x768 (phu hop man hinh HD)
+- Panel thong tin ben phai (320px)
 - Zoom/Pan muot ma
 - Sinh agents tu dong
 - Chay thuat toan LNS2

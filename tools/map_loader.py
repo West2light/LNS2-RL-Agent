@@ -3,10 +3,6 @@
 Module đọc và hiển thị bản đồ với các hàm tiện ích
 """
 
-import pygame
-import matplotlib.pyplot as plt
-import numpy as np
-
 # Cấu hình màu sắc cho các loại ô
 COLORS_PYGAME = {
     '@': (50, 50, 50),           # Obstacle - màu xám đậm
@@ -98,6 +94,8 @@ def visualize_map(grid, save_path=None):
         grid (list): Grid 2D của bản đồ
         save_path (str, optional): Đường dẫn để lưu ảnh, nếu None thì chỉ hiển thị
     """
+    import matplotlib.pyplot as plt
+    import numpy as np
     height = len(grid)
     width = len(grid[0]) if height > 0 else 0
     
@@ -164,6 +162,7 @@ def draw_map(grid, cell_size=None, max_window_size=(1600, 900)):
         cell_size (int, optional): Kích thước mỗi ô (px). Nếu None, tự động tính toán
         max_window_size (tuple): Kích thước cửa sổ tối đa (width, height)
     """
+    import pygame
     height = len(grid)
     width = len(grid[0]) if height > 0 else 0
     

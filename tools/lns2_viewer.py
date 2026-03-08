@@ -7,7 +7,6 @@ Combines enhanced_map_viewer.py and visualize_lns2.py functionality
 import pygame
 import sys
 import os
-import math
 import argparse
 import random
 import colorsys
@@ -37,10 +36,10 @@ except ImportError:
 # ============================================================================
 
 class Config:
-    WINDOW_WIDTH = 1600
-    WINDOW_HEIGHT = 900
-    INFO_PANEL_WIDTH = 380
-    MAP_AREA_PADDING = 20
+    WINDOW_WIDTH = 1366
+    WINDOW_HEIGHT = 768
+    INFO_PANEL_WIDTH = 320
+    MAP_AREA_PADDING = 15
     
     MIN_ZOOM = 0.1
     MAX_ZOOM = 10.0
@@ -279,33 +278,35 @@ class InputBox:
 class InfoPanel:
     def __init__(self, x, width, height):
         self.rect = pygame.Rect(x, 0, width, height)
-        self.font_title = pygame.font.SysFont('segoeui', 16, bold=True)
-        self.font_normal = pygame.font.SysFont('segoeui', 13)
-        self.font_small = pygame.font.SysFont('segoeui', 11)
+        self.font_title = pygame.font.SysFont('segoeui', 14, bold=True)
+        self.font_normal = pygame.font.SysFont('segoeui', 12)
+        self.font_small = pygame.font.SysFont('segoeui', 10)
         
-        bx = x + 15
+        bx = x + 12
+        bw = width - 24  # button width that fits panel
+        bw2 = (bw - 10) // 2  # half width for side-by-side buttons
         
-        # Map controls
-        self.btn_reset = Button(bx, 245, 110, 32, "Reset View", Config.ACCENT_COLOR)
-        self.btn_fit = Button(bx + 120, 245, 110, 32, "Fit Window", Config.SUCCESS_COLOR)
+        # Map controls  (y=195)
+        self.btn_reset = Button(bx, 195, bw2, 28, "Reset View", Config.ACCENT_COLOR)
+        self.btn_fit = Button(bx + bw2 + 10, 195, bw2, 28, "Fit Window", Config.SUCCESS_COLOR)
         
-        # Agent controls
-        self.input_agents = InputBox(bx + 100, 310, 80, 28, "10")
-        self.input_distance = InputBox(bx + 100, 345, 80, 28, "5")
-        self.btn_generate = Button(bx, 380, 230, 32, "Generate Agents", Config.WARNING_COLOR)
+        # Agent controls (y=255)
+        self.input_agents = InputBox(bx + 90, 255, 70, 25, "10")
+        self.input_distance = InputBox(bx + 90, 285, 70, 25, "5")
+        self.btn_generate = Button(bx, 318, bw, 28, "Generate Agents", Config.WARNING_COLOR)
         
-        # LNS2 controls
-        self.btn_run_lns2 = Button(bx, 455, 230, 32, "Run LNS2", Config.SUCCESS_COLOR)
+        # LNS2 controls (y=400)
+        self.btn_run_lns2 = Button(bx, 400, bw, 28, "Run LNS2", Config.SUCCESS_COLOR)
         self.btn_run_lns2.enabled = False
         
-        # Animation controls
-        self.btn_play = Button(bx, 550, 110, 32, "Play", Config.ACCENT_COLOR)
+        # Animation controls (y=485)
+        self.btn_play = Button(bx, 485, bw2, 28, "Play", Config.ACCENT_COLOR)
         self.btn_play.enabled = False
-        self.btn_stop = Button(bx + 120, 550, 110, 32, "Stop", Config.ERROR_COLOR)
+        self.btn_stop = Button(bx + bw2 + 10, 485, bw2, 28, "Stop", Config.ERROR_COLOR)
         self.btn_stop.enabled = False
         
-        # Recording controls
-        self.btn_record = Button(bx, 640, 230, 32, "Record Video", (180, 50, 50))
+        # Recording controls (y=570)
+        self.btn_record = Button(bx, 570, bw, 28, "Record Video", (180, 50, 50))
         self.btn_record.enabled = False
         self.is_recording = False
         self.record_status = ""
@@ -339,53 +340,55 @@ class InfoPanel:
         pygame.draw.rect(surface, Config.PANEL_BG, self.rect)
         pygame.draw.line(surface, Config.PANEL_BORDER, (self.rect.x, 0), (self.rect.x, self.rect.height), 2)
         
-        y = 20
-        x = self.rect.x + 15
+        y = 12
+        x = self.rect.x + 12
+        pw = self.rect.width - 24  # panel interior width
         
-        # Title
+        # ── Map Information ──
         title = self.font_title.render("Map Information", True, Config.TEXT_COLOR)
         surface.blit(title, (x, y))
-        y += 30
+        y += 22
         
         if self.map_info:
             name = self.font_normal.render(f"{self.map_name}", True, Config.ACCENT_COLOR)
             surface.blit(name, (x, y))
-            y += 22
+            y += 18
             
             dims = self.font_normal.render(f"Size: {self.map_info['width']} x {self.map_info['height']}", True, Config.TEXT_COLOR)
             surface.blit(dims, (x, y))
-            y += 22
+            y += 18
             
             walkable = self.font_normal.render(f"Walkable: {self.map_info['walkable_count']:,} ({self.map_info['walkable_percent']:.1f}%)", True, Config.SUCCESS_COLOR)
             surface.blit(walkable, (x, y))
-            y += 22
+            y += 18
             
             zoom = self.font_normal.render(f"Zoom: {self.zoom_level:.0%}", True, Config.WARNING_COLOR)
             surface.blit(zoom, (x, y))
         
-        y = 215
-        pygame.draw.line(surface, Config.PANEL_BORDER, (x, y), (x + 230, y), 1)
-        y += 10
+        # ── View Controls ──
+        y = 165
+        pygame.draw.line(surface, Config.PANEL_BORDER, (x, y), (x + pw, y), 1)
+        y += 8
         
         view_title = self.font_title.render("View Controls", True, Config.TEXT_COLOR)
         surface.blit(view_title, (x, y))
         
-        # Draw view buttons
         self.btn_reset.draw(surface)
         self.btn_fit.draw(surface)
         
-        y = 285
-        pygame.draw.line(surface, Config.PANEL_BORDER, (x, y), (x + 230, y), 1)
-        y += 10
+        # ── Agent Controls ──
+        y = 232
+        pygame.draw.line(surface, Config.PANEL_BORDER, (x, y), (x + pw, y), 1)
+        y += 8
         
         agent_title = self.font_title.render("Agent Controls", True, Config.TEXT_COLOR)
         surface.blit(agent_title, (x, y))
-        y += 25
+        y += 20
         
         agents_label = self.font_normal.render("Num Agents:", True, Config.TEXT_COLOR)
         surface.blit(agents_label, (x, y + 3))
         self.input_agents.draw(surface)
-        y += 35
+        y += 30
         
         dist_label = self.font_normal.render("Min Distance:", True, Config.TEXT_COLOR)
         surface.blit(dist_label, (x, y + 3))
@@ -393,9 +396,10 @@ class InfoPanel:
         
         self.btn_generate.draw(surface)
         
-        y = 425
-        pygame.draw.line(surface, Config.PANEL_BORDER, (x, y), (x + 230, y), 1)
-        y += 10
+        # ── LNS2 Algorithm ──
+        y = 355
+        pygame.draw.line(surface, Config.PANEL_BORDER, (x, y), (x + pw, y), 1)
+        y += 15
         
         lns2_title = self.font_title.render("LNS2 Algorithm", True, Config.TEXT_COLOR)
         surface.blit(lns2_title, (x, y))
@@ -403,11 +407,12 @@ class InfoPanel:
         self.btn_run_lns2.draw(surface)
         
         status = self.font_small.render(f"Status: {self.lns2_status}", True, Config.TEXT_SECONDARY)
-        surface.blit(status, (x, 488))
+        surface.blit(status, (x, 435))
         
-        y = 505
-        pygame.draw.line(surface, Config.PANEL_BORDER, (x, y), (x + 230, y), 1)
-        y += 5
+        # ── Animation ──
+        y = 450
+        pygame.draw.line(surface, Config.PANEL_BORDER, (x, y), (x + pw, y), 1)
+        y += 12
         
         anim_title = self.font_title.render("Animation", True, Config.TEXT_COLOR)
         surface.blit(anim_title, (x, y))
@@ -417,12 +422,12 @@ class InfoPanel:
         
         if self.animation_makespan > 0:
             progress = self.font_small.render(f"Step: {self.animation_timestep}/{self.animation_makespan}", True, Config.TEXT_SECONDARY)
-            surface.blit(progress, (x, 590))
+            surface.blit(progress, (x, 515))
         
-        # Recording section
-        y = 605
-        pygame.draw.line(surface, Config.PANEL_BORDER, (x, y), (x + 230, y), 1)
-        y += 10
+        # ── Recording ──
+        y = 530
+        pygame.draw.line(surface, Config.PANEL_BORDER, (x, y), (x + pw, y), 1)
+        y += 12
         
         record_title = self.font_title.render("Recording", True, Config.TEXT_COLOR)
         surface.blit(record_title, (x, y))
@@ -431,31 +436,31 @@ class InfoPanel:
         
         if self.record_status:
             status = self.font_small.render(self.record_status, True, Config.TEXT_SECONDARY)
-            surface.blit(status, (x, 678))
+            surface.blit(status, (x, 600))
         
         if self.is_recording:
             rec_indicator = self.font_normal.render("REC", True, Config.ERROR_COLOR)
-            surface.blit(rec_indicator, (x + 180, 647))
+            surface.blit(rec_indicator, (x + pw - 30, 610))
         
         # Agents info
         if self.num_agents > 0:
             agents_info = self.font_normal.render(f"Agents: {self.num_agents}", True, Config.SUCCESS_COLOR)
-            surface.blit(agents_info, (x, 700))
+            surface.blit(agents_info, (x, 615))
         
-        # Controls help
-        y = 730
-        pygame.draw.line(surface, Config.PANEL_BORDER, (x, y), (x + 230, y), 1)
-        y += 10
+        # ── Controls Help ──
+        y = 635
+        pygame.draw.line(surface, Config.PANEL_BORDER, (x, y), (x + pw, y), 1)
+        y += 8
         
         help_title = self.font_title.render("Controls", True, Config.TEXT_COLOR)
         surface.blit(help_title, (x, y))
-        y += 25
+        y += 18
         
-        controls = ["Scroll: Zoom", "Drag: Pan", "R: Reset, F: Fit", "ESC: Exit"]
+        controls = ["Scroll: Zoom", "Drag: Pan", "R: Reset  F: Fit", "Space: Play/Pause", "ESC: Exit"]
         for ctrl in controls:
             text = self.font_small.render(ctrl, True, Config.TEXT_SECONDARY)
             surface.blit(text, (x, y))
-            y += 18
+            y += 16
 
 # ============================================================================
 # MAP RENDERER

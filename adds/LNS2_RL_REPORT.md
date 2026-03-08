@@ -260,8 +260,8 @@ classDiagram
 
 | Phím/Thao tác | Chức năng |
 |---------------|-----------|
-| 🖱️ Scroll | Zoom in/out |
-| 🖱️ Kéo thả | Di chuyển bản đồ |
+| Scroll | Zoom in/out |
+| Kéo thả | Di chuyển bản đồ |
 | `R` | Reset view |
 | `F` | Fit to window |
 | `Space` | Play/Pause animation |
